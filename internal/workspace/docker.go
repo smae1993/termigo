@@ -54,6 +54,21 @@ func composeCommand(p Project,action string)(string,error){
 }
 func (s *Service) ProjectAction(id,password,name,action string)error{
  projects,err:=s.Projects(id,password);if err!=nil{return err}
- for _,p:=range projects{if p.Name==name{cmd,err:=composeCommand(p,action);if err!=nil{return err};_,err=s.run(id,password,cmd);return err}}
+ for _,p:=range projects{if p.Name==name{
+  cmd,err:=composeCommand(p,action);if err!=nil{return err}
+  containers,err:=s.ProjectContainers(id,password,name);if err!=nil{return err}
+  if len(containers)==0{return errors.New("project has no containers to verify working directory")}
+  dir:=""
+  for _,c:=range containers{
+   if !containerID.MatchString(c.ID){return errors.New("invalid discovered container ID")}
+   raw,err:=s.run(id,password,"docker inspect --format "+quote("{{ index .Config.Labels \"com.docker.compose.project.working_dir\" }}")+" "+c.ID)
+   if err!=nil{return err}
+   current:=strings.TrimSpace(raw)
+   if !strings.HasPrefix(current,"/")||strings.ContainsAny(current,"\x00\r\n"){return errors.New("compose working directory unavailable")}
+   if dir!=""&&current!=dir{return errors.New("inconsistent compose project directories")}
+   dir=current
+  }
+  _,err=s.run(id,password,"cd "+quote(dir)+" && "+cmd);return err
+ }}
  return fmt.Errorf("compose project not found: %s",name)
 }

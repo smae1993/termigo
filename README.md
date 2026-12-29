@@ -16,7 +16,7 @@ Install Go 1.26+, Node.js 22+, and the native Wails v3 prerequisites (https://wa
     go build -tags production -o termigo .
     ./termigo
 
-Run the resulting binary appropriate to your OS. Native packaging and signing are pending. The initial UI uses React, TypeScript, xterm.js and Wails v3. It includes a single interactive SSH terminal with resize and graphical Docker/Compose inventory and basic lifecycle operations. Host metadata lives in SQLite; passwords are entered per operation/session and are never stored in the database. Verify SSH fingerprints independently before saving a host (e.g. on its trusted console: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub).
+Run the resulting binary appropriate to your OS. Native packaging and signing are pending. The initial UI uses React, TypeScript, xterm.js and Wails v3. It includes a single interactive SSH terminal with resize and graphical Docker/Compose inventory and basic lifecycle operations. Images, volumes, networks and container usage snapshots are read-only; Compose projects can drill down to their containers. Host metadata lives in SQLite; passwords are entered per operation/session and are never stored in the database. Verify SSH fingerprints independently before saving a host (e.g. on its trusted console: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub).
 
 Docker commands run over authenticated SSH using the server's installed Docker CLI and Compose v2 plugin; the SSH account must already have the appropriate permissions. No automatic sudo, socket exposure or daemon modification. Docker access is effectively privileged on many installations.
 
