@@ -1,31 +1,53 @@
 # Termigo
 
-Free, open-source, local-first desktop workspace for SSH, SFTP and graphical Docker / Docker Compose administration. No account, telemetry, mandatory cloud or remote agent.
+Free, open-source, local-first desktop workspace for SSH, SFTP, port forwarding, and graphical Docker / Docker Compose administration. No account, telemetry, mandatory cloud, Docker-on-host requirement, or remote agent.
 
-**Early development — not production-ready.** Linux, Windows and macOS are targets, not yet tested platforms.
+**Preview status — not yet release-ready for production.** Verified on Linux (Ubuntu 24.04, GTK3 / WebKitGTK 4.1) with unit tests, in-process SSH/SFTP tests, an isolated disposable OpenSSH + Docker-in-Docker integration suite, and a desktop smoke test. Windows and macOS builds, native packaging, and artifact signing are still pending.
 
-## Development
-Install Go 1.26+, Node.js 22+, and the native Wails v3 prerequisites (https://wails.io/quick-start/installation/).
+## Prerequisites
+- Go 1.26+ (verified with Go 1.27.5)
+- Node.js 22+ and npm (verified with Node 24.13.0 / npm 11.6.2)
+- Wails v3 native dependencies (https://wails.io/quick-start/installation/):
+  - **Linux (Ubuntu/Debian with GTK3 / WebKitGTK 4.1):** `libgtk-3-dev libwebkit2gtk-4.1-dev libsecret-1-dev pkg-config` (built automatically with `-tags "production,gtk3"` by `Makefile`).
+  - **Linux (GTK4 / WebKitGTK 6.0):** default Wails v3 build tag without `gtk3`.
+  - **macOS / Windows:** standard Wails v3 platform prerequisites (WebView2 on Windows).
 
-    cd frontend
-    npm install
-    npm run build
-    cd ..
-    go mod tidy
-    go test ./internal/...
-    go build -tags production -o termigo .
-    ./termigo
+No Docker installation is required on your desktop machine to run Termigo. Docker commands execute over authenticated SSH using the remote server's installed Docker CLI and Compose v2 plugin.
 
-Run the resulting binary appropriate to your OS. Native packaging and signing are pending. The initial UI uses React, TypeScript, xterm.js and Wails v3. It includes a single interactive SSH terminal with resize and graphical Docker/Compose inventory and basic lifecycle operations. Images, volumes, networks and container usage snapshots are read-only; Compose projects can drill down to their containers. Host metadata lives in SQLite; passwords are entered per operation/session or explicitly stored in the OS keyring; never in SQLite. Verify SSH fingerprints independently before saving a host (e.g. on its trusted console: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub).
+## Quick start
+With `make` installed:
 
-Docker commands run over authenticated SSH using the server's installed Docker CLI and Compose v2 plugin; the SSH account must already have the appropriate permissions. No automatic sudo, socket exposure or daemon modification. Docker access is effectively privileged on many installations.
+```bash
+make run
+```
 
-See [roadmap](docs/ROADMAP.md) and [security](SECURITY.md). MIT license.
+Other targets:
+- `make build` — installs frontend dependencies if needed, runs `tsc --noEmit && vite build`, and builds `./termigo`.
+- `make test` / `make test-race` — runs Go unit tests (with `-race`).
+- `make vet` — runs `go vet` (with `-tags gtk3` on Linux when GTK4/WebKitGTK 6.0 are absent).
+- `make check` — runs frontend build, `test-race`, `vet`, and `gofmt -l .`.
+- `make fmt` — formats Go source files.
+- `make clean` — removes built binaries.
 
-SSH supports password or local private key authentication (including passphrase-protected keys), multiple terminal tabs per selected host, and SFTP browsing, explicit-path uploads/downloads and bounded text editing. Transfers are synchronous with a timeout; no native file picker or progress/cancellation yet. Editing requires OpenSSH atomic rename and matching ownership; extended ACLs/xattrs are not preserved. Avoid editing sensitive files.
+Manual build from a clean clone (Linux GTK3 / WebKitGTK 4.1):
 
-Docker workspace now includes bounded Compose validation, service discovery, pull/build/up/recreate and logs, an explicit-path remote YAML editor, container inspect/exec/pause/remove and image/network/volume management. Destructive operations require confirmation; no force removal, volume prune or compose down. Long commands are bounded but a disconnected SSH session does not guarantee that the server-side operation stopped.
+```bash
+cd frontend && npm ci && npm run build && cd ..
+go test -race ./internal/...
+go vet -tags gtk3 ./...
+go build -tags "production,gtk3" -o termigo .
+./termigo
+```
 
-Termigo also includes a read-only Linux host overview, localhost-only SSH port forwarding and optional OS keyring credential storage. No plaintext credential database fallback is provided. If the keyring is unavailable, use session-only credentials.
+On Windows/macOS (or Linux with GTK4 / WebKitGTK 6.0), omit `-tags gtk3` (use `-tags production`).
 
-The visual stack builder generates new YAML drafts (not a round-trip editor for arbitrary existing YAML). Container logs offer optional three-second polling and filtering; resource lists are searchable. See [local agent handoff](docs/LOCAL_AGENT_HANDOFF.md) for validation and release work.
+## Key capabilities
+- **SSH & host management:** SQLite metadata (`0600` file permissions, `0700` directory), strict SHA256 pinned host-key verification preferring `ssh-ed25519` (no weak SHA-1/DSA fallback), password or local private key (including passphrase-protected keys), optional OS keyring storage with no plaintext fallback, pooled SSH connection reuse with keepalive and idle reaper, and explicit **Disconnect** control.
+- **Preserved multi-tab terminals:** Multiple interactive xterm.js terminal tabs per host preserved across host and tab switches; typing/clearing the password field does not tear down live sessions; bounded output buffer closes promptly on overflow; resize supported.
+- **SFTP workspace:** Directory browsing, native local file picker (`OpenFile` / `SaveFile` dialogs via Wails v3), queued uploads/downloads with progress bar and cancellation (never overwriting destinations; created with mode `0600`), non-destructive rename (atomic hardlink+unlink when `hardlink@openssh.com` is supported), and bounded UTF-8 text editing that checks hard links, extended POSIX ACLs, extended attributes/SELinux context, immutable flags, ownership, special permission bits, and `posix-rename@openssh.com` support.
+- **SSH local port forwarding:** Listeners bind strictly to `127.0.0.1`, bounded tunnel and connection counts, active across tab/host switches until stopped or app exit.
+- **Docker & Compose workspace:** Container/project inventory, lifecycle actions, inspect (excluding env vars), exec shell, lossless incremental live log streaming (bounded 5,000-line / 4 MiB ring buffer with dropped-line counter), point-in-time stats with inline SVG CPU/memory history charts, image/network/volume management, ephemeral `--password-stdin` registry login/logout, volume backup/restore using a locally present helper image (`umask 077` + `chown` to SSH user; typed volume name confirmation for restore), Compose discovery/validation/pull/build/deploy/recreate/logs, round-trip visual Compose YAML designer (preserving unknown top-level and service keys), and safe `.env` creation (`0600`, `KEY=value` validation without echoing values).
+- **Safety & visibility:** Global **Activity bar** visible across all tabs and hosts showing active/completed operations and transfers with cancellation and duplicate-operation guards; in-app confirmation/input dialogs replacing native `window.confirm`/`window.prompt`; strict WebView CSP and HTTP security headers.
+
+## Security & license
+See [SECURITY.md](SECURITY.md), [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/LOCAL_AGENT_HANDOFF.md](docs/LOCAL_AGENT_HANDOFF.md). MIT license.
