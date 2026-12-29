@@ -23,3 +23,5 @@ Docker commands run over authenticated SSH using the server's installed Docker C
 See [roadmap](docs/ROADMAP.md) and [security](SECURITY.md). MIT license.
 
 SSH supports password or local private key authentication (including passphrase-protected keys), multiple terminal tabs per selected host, and SFTP browsing, explicit-path uploads/downloads and bounded text editing. Transfers are synchronous with a timeout; no native file picker or progress/cancellation yet. Editing requires OpenSSH atomic rename and matching ownership; extended ACLs/xattrs are not preserved. Avoid editing sensitive files.
+
+Docker workspace now includes bounded Compose validation, service discovery, pull/build/up/recreate and logs, an explicit-path remote YAML editor, container inspect/exec/pause/remove and image/network/volume management. Destructive operations require confirmation; no force removal, volume prune or compose down. Long commands are bounded but a disconnected SSH session does not guarantee that the server-side operation stopped.

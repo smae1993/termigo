@@ -5,7 +5,7 @@ import '@xterm/xterm/css/xterm.css';
 import {rpc} from './rpc';
 
 type Result={data:string;closed:boolean;error:string};
-export function TerminalPane({host,password,ready,visible}:{host:string;password:string;ready:boolean;visible:boolean}){
+export function TerminalPane({host,password,ready,visible,container,shell="sh"}:{host:string;password:string;ready:boolean;visible:boolean;container?:string;shell?:"sh"|"bash"}){
  const mount=useRef<HTMLDivElement>(null);
  const [active,setActive]=useState(false),[status,setStatus]=useState('Disconnected');
  useEffect(()=>{
@@ -29,11 +29,11 @@ export function TerminalPane({host,password,ready,visible}:{host:string;password
    }catch(e){fail(e)}
   }
   setStatus('Connecting…');
-  rpc<string>('OpenTerminal',host,password,term.cols,term.rows).then(async session=>{
+  (container?rpc<string>('OpenContainerTerminal',host,password,container,shell,term.cols,term.rows):rpc<string>('OpenTerminal',host,password,term.cols,term.rows)).then(async session=>{
    if(disposed){await rpc('CloseTerminal',session);return}
    id=session;setStatus('Connected');term.focus();await poll();
   }).catch(fail);
   return ()=>{disposed=true;window.clearTimeout(timer);window.clearTimeout(resizeTimer);observer.disconnect();input.dispose();term.dispose();if(id)void rpc('CloseTerminal',id).catch(()=>{})};
- },[active,host,password]);
- return <section className="terminal-card"><div className="terminal-toolbar"><span>{status}</span><button disabled={active||!ready||!visible} onClick={()=>setActive(true)}>Connect SSH</button><button disabled={!active} onClick={()=>{setActive(false);setStatus('Disconnected')}}>Disconnect</button></div><div className="terminal-screen" ref={mount}/>{!active&&<p className="muted">Enter credentials above and connect to open a remote shell.</p>}</section>
+ },[active,host,password,container,shell]);
+ return <section className="terminal-card"><div className="terminal-toolbar"><span>{status}</span><button disabled={active||!ready||!visible} onClick={()=>setActive(true)}>{container?"Open container shell":"Connect SSH"}</button><button disabled={!active} onClick={()=>{setActive(false);setStatus('Disconnected')}}>Disconnect</button></div><div className="terminal-screen" ref={mount}/>{!active&&<p className="muted">Enter credentials above and connect to open a remote shell.</p>}</section>
 }

@@ -45,6 +45,13 @@ func (t *terminal) Write(p []byte)(int,error){
 func validSize(cols,rows int)bool{return cols>=2&&cols<=500&&rows>=2&&rows<=300}
 
 func (s *Service) OpenTerminal(hostID,password string,cols,rows int)(string,error){
+ return s.openTerminal(hostID,password,cols,rows,"")
+}
+func (s *Service) OpenContainerTerminal(hostID,password,target,shell string,cols,rows int)(string,error){
+ if !containerID.MatchString(target)||(shell!="sh"&&shell!="bash"){return "",errors.New("invalid container or shell")}
+ return s.openTerminal(hostID,password,cols,rows,"docker exec -it "+target+" /bin/"+shell)
+}
+func (s *Service) openTerminal(hostID,password string,cols,rows int,command string)(string,error){
  if !validSize(cols,rows){return "",errors.New("invalid terminal dimensions")}
  h,err:=s.host(hostID);if err!=nil{return "",err}
  c,err:=connect(h,password);if err!=nil{return "",err}
@@ -54,7 +61,7 @@ func (s *Service) OpenTerminal(hostID,password string,cols,rows int)(string,erro
  t:=&terminal{client:c,session:session,input:input}
  session.Stdout=t;session.Stderr=t
  if err=session.RequestPty("xterm-256color",rows,cols,ssh.TerminalModes{ssh.ECHO:1,ssh.TTY_OP_ISPEED:14400,ssh.TTY_OP_OSPEED:14400});err!=nil{t.close();return "",err}
- if err=session.Shell();err!=nil{t.close();return "",err}
+ if command==""{err=session.Shell()}else{err=session.Start(command)};if err!=nil{t.close();return "",err}
  var b [16]byte
  if _,err=rand.Read(b[:]);err!=nil{t.close();return "",err}
  id:=hex.EncodeToString(b[:])

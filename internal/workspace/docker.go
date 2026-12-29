@@ -29,7 +29,7 @@ func (s *Service) Containers(id,password string)([]Container,error){
 }
 func (s *Service) ContainerAction(id,password,target,action string)error{
  if !containerID.MatchString(target){return errors.New("invalid container ID")}
- switch action{case "start","stop","restart":default:return errors.New("unsupported container action")}
+ switch action{case "start","stop","restart","pause","unpause","rm":default:return errors.New("unsupported container action")}
  _,err:=s.run(id,password,"docker container "+action+" "+target);return err
 }
 func (s *Service) ContainerLogs(id,password,target string)(string,error){

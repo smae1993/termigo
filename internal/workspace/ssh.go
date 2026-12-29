@@ -52,10 +52,11 @@ func (b *limitedBuffer) Write(p []byte)(int,error){
  if len(p)>left { b.overflow=true; if left>0{b.b.Write(p[:left])} }else{b.b.Write(p)}
  return len(p),nil
 }
-func (s *Service) run(id,password,command string)(string,error){
+func (s *Service) run(id,password,command string)(string,error){return s.runTimed(id,password,command,45*time.Second)}
+func (s *Service) runTimed(id,password,command string,timeout time.Duration)(string,error){
  h,err:=s.host(id);if err!=nil{return "",err}
  c,err:=connect(h,password);if err!=nil{return "",err};defer c.Close()
- timer:=time.AfterFunc(45*time.Second,func(){c.Close()});defer timer.Stop()
+ timer:=time.AfterFunc(timeout,func(){c.Close()});defer timer.Stop()
  session,err:=c.NewSession();if err!=nil{return "",err};defer session.Close()
  var stdout,stderr limitedBuffer
  session.Stdout=&stdout;session.Stderr=&stderr
