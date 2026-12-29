@@ -1,0 +1,11 @@
+/termigo
+/termigo.exe
+/bin/
+/frontend/node_modules/
+/frontend/dist/*
+!/frontend/dist/.gitkeep
+*.db
+*.db-shm
+*.db-wal
+.env
+*.pem

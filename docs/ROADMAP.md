@@ -1,0 +1,13 @@
+# Roadmap
+
+Weights are planning estimates, not measured completion.
+| Phase | Weight | Scope |
+|---|---:|---|
+| Foundation | 15% | Wails, React shell, local host CRUD, SQLite, MIT, reproducible builds |
+| SSH terminal | 20% | PTY, xterm.js, tabs, key authentication, resize, reconnection |
+| Docker & Compose | 30% | discovery, container lifecycle, logs/stats, images/networks/volumes, stack editor, deploy/recreate, confirmations |
+| SFTP & forwarding | 15% | file manager, transfer progress, editor, SSH tunnels |
+| Security & reliability | 10% | OS vault, host key workflow, cancellation, limits, tests |
+| Release | 10% | platform installers, CI, signed artifacts, documentation |
+
+Initial implementation: host CRUD, pinned SSH password authentication, bounded command execution, container inventory/actions/logs and Compose inventory/start/stop/restart. Terminal, SFTP, image/network/volume management and Compose deploy/editor are next. No destructive remove/prune/down or automatic sudo in initial implementation.
