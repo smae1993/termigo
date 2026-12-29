@@ -120,6 +120,11 @@ func TestValidateHost(t *testing.T) {
 	if err := validateHost(ipv6); err != nil {
 		t.Fatalf("valid IPv6 rejected: %v", err)
 	}
+	unverified := valid
+	unverified.Fingerprint = ""
+	if err := validateHost(unverified); err != nil {
+		t.Fatalf("optional empty fingerprint should be allowed on host creation: %v", err)
+	}
 	for _, bad := range []Host{
 		{Name: "x", Address: "[::1]", Port: 22, User: "root", Fingerprint: fp, Auth: "password"},
 		{Name: "x", Address: "host name", Port: 22, User: "root", Fingerprint: fp, Auth: "password"},

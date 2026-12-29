@@ -3,7 +3,7 @@
 Preview build. Linux runtime and integration checks pass against a disposable isolated host; independent security review and cross-platform (Windows/macOS) verification are still required before production use.
 
 ## Transport & authentication
-- SSH requires an independently verified pinned `SHA256:` host key fingerprint. No insecure host-key acceptance fallback is provided.
+- Hosts may be saved with a blank fingerprint for convenience, but **no credentials are ever sent** to an unverified host. Users must either enter an independently verified `SHA256:` fingerprint or explicitly confirm and pin the key retrieved via `ProbeHostFingerprint` (which aborts the handshake before authentication). No silent/insecure host-key acceptance fallback is provided.
 - `HostKeyAlgorithms` explicitly prefers `ssh-ed25519` followed by ECDSA and `rsa-sha2-512`/`rsa-sha2-256`; legacy SHA-1 `ssh-rsa` and `ssh-dss` host keys are disabled.
 - Credentials stay in memory unless explicitly saved to the OS keyring (`github.com/zalando/go-keyring`), bound to the exact host identity and authentication configuration (`ID`, `Address`, `Port`, `User`, `Fingerprint`, `Auth`, `KeyPath`). No plaintext SQLite fallback exists. When the OS keyring is unavailable, save/load fail cleanly and session-only credentials must be used.
 - `hosts.db` is created with `0600` permissions inside a `0700` config directory. Private key paths are metadata only and never copied into the database; key bytes are zeroed via `clear()` after parsing.

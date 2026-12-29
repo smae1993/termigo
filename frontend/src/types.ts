@@ -9,6 +9,11 @@ export type Host = {
   keyPath: string;
 };
 
+export type HostKeyInfo = {
+  keyType: string;
+  fingerprint: string;
+};
+
 export type Container = {
   ID: string;
   Names: string;

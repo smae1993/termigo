@@ -257,11 +257,34 @@ func validateHost(h Host) error {
 	if strings.ContainsAny(h.Address, "\x00\r\n\t /@[]") || strings.ContainsAny(h.User, "\x00\r\n\t ") {
 		return errors.New("invalid address or username")
 	}
-	raw, err := base64.RawStdEncoding.DecodeString(strings.TrimPrefix(h.Fingerprint, "SHA256:"))
-	if !strings.HasPrefix(h.Fingerprint, "SHA256:") || err != nil || len(raw) != 32 {
-		return errors.New("verified SHA256 SSH fingerprint required")
+	if h.Fingerprint != "" {
+		raw, err := base64.RawStdEncoding.DecodeString(strings.TrimPrefix(h.Fingerprint, "SHA256:"))
+		if !strings.HasPrefix(h.Fingerprint, "SHA256:") || err != nil || len(raw) != 32 {
+			return errors.New("invalid SHA256 SSH fingerprint (expected SHA256:… or leave blank to verify on first connect)")
+		}
 	}
 	return nil
+}
+
+func validateFingerprint(fp string) error {
+	raw, err := base64.RawStdEncoding.DecodeString(strings.TrimPrefix(fp, "SHA256:"))
+	if !strings.HasPrefix(fp, "SHA256:") || err != nil || len(raw) != 32 {
+		return errors.New("verified SHA256 SSH fingerprint required (expected SHA256:…)")
+	}
+	return nil
+}
+
+func (s *Service) PinHostFingerprint(id, fingerprint string) (Host, error) {
+	fp := strings.TrimSpace(fingerprint)
+	if err := validateFingerprint(fp); err != nil {
+		return Host{}, err
+	}
+	h, err := s.host(id)
+	if err != nil {
+		return Host{}, err
+	}
+	h.Fingerprint = fp
+	return s.SaveHost(h)
 }
 
 func (s *Service) SaveHost(h Host) (Host, error) {

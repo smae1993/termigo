@@ -312,7 +312,69 @@ func authMethod(h Host, secret string) (ssh.AuthMethod, error) {
 	return ssh.PublicKeys(signer), nil
 }
 
+var errProbeCaptured = errors.New("host key captured")
+
+var preferredHostKeyAlgorithms = []string{
+	ssh.KeyAlgoED25519,
+	ssh.KeyAlgoECDSA256,
+	ssh.KeyAlgoECDSA384,
+	ssh.KeyAlgoECDSA521,
+	ssh.KeyAlgoRSASHA512,
+	ssh.KeyAlgoRSASHA256,
+}
+
+type HostKeyInfo struct {
+	KeyType     string `json:"keyType"`
+	Fingerprint string `json:"fingerprint"`
+}
+
+// ProbeHostFingerprint connects only until the server presents its host key,
+// never sending any credentials, so the user can explicitly confirm and pin it.
+func (s *Service) ProbeHostFingerprint(address string, port int) (HostKeyInfo, error) {
+	addrHost := strings.TrimSpace(address)
+	if addrHost == "" || strings.ContainsAny(addrHost, "\x00\r\n\t /@[]") || port < 1 || port > 65535 {
+		return HostKeyInfo{}, errors.New("valid address and port required")
+	}
+	addr := net.JoinHostPort(addrHost, strconv.Itoa(port))
+	conn, err := net.DialTimeout("tcp", addr, 10*time.Second)
+	if err != nil {
+		return HostKeyInfo{}, err
+	}
+	defer conn.Close()
+	if err = conn.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		return HostKeyInfo{}, err
+	}
+	var info HostKeyInfo
+	cfg := &ssh.ClientConfig{
+		User:              "probe",
+		Auth:              nil,
+		Timeout:           10 * time.Second,
+		HostKeyAlgorithms: preferredHostKeyAlgorithms,
+		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
+			info = HostKeyInfo{
+				KeyType:     key.Type(),
+				Fingerprint: ssh.FingerprintSHA256(key),
+			}
+			return errProbeCaptured
+		},
+	}
+	c, _, _, err := ssh.NewClientConn(conn, addr, cfg)
+	if c != nil {
+		_ = c.Close()
+	}
+	if info.Fingerprint != "" && errors.Is(err, errProbeCaptured) {
+		return info, nil
+	}
+	if err != nil {
+		return HostKeyInfo{}, err
+	}
+	return HostKeyInfo{}, errors.New("server did not present a host key")
+}
+
 func connect(h Host, secret string) (*ssh.Client, error) {
+	if strings.TrimSpace(h.Fingerprint) == "" {
+		return nil, errors.New("SSH host key is not verified yet; click Verify host key to confirm and pin the server fingerprint before connecting")
+	}
 	auth, err := authMethod(h, secret)
 	if err != nil {
 		return nil, err
@@ -327,17 +389,10 @@ func connect(h Host, secret string) (*ssh.Client, error) {
 		return nil, err
 	}
 	cfg := &ssh.ClientConfig{
-		User:    h.User,
-		Auth:    []ssh.AuthMethod{auth},
-		Timeout: 10 * time.Second,
-		HostKeyAlgorithms: []string{
-			ssh.KeyAlgoED25519,
-			ssh.KeyAlgoECDSA256,
-			ssh.KeyAlgoECDSA384,
-			ssh.KeyAlgoECDSA521,
-			ssh.KeyAlgoRSASHA512,
-			ssh.KeyAlgoRSASHA256,
-		},
+		User:              h.User,
+		Auth:              []ssh.AuthMethod{auth},
+		Timeout:           10 * time.Second,
+		HostKeyAlgorithms: preferredHostKeyAlgorithms,
 		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
 			actual := ssh.FingerprintSHA256(key)
 			if actual != h.Fingerprint {

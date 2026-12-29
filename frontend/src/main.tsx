@@ -16,6 +16,7 @@ import type {
   Container,
   DialogRequest,
   Host,
+  HostKeyInfo,
   OperationInfo,
   Project,
   ResourceTable,
@@ -96,7 +97,8 @@ function App() {
 
   const host = hosts.find((h) => h.id === selected);
   const password = selected ? (secrets[selected] ?? '') : '';
-  const ready = !!host && (host.auth === 'key' || !!password);
+  const pinned = !!host?.fingerprint;
+  const ready = !!host && pinned && (host.auth === 'key' || !!password);
   const activeConn = connections.find((c) => c.hostId === selected);
 
   const setPasswordFor = (hostId: string, value: string) => {
@@ -292,6 +294,23 @@ function App() {
     });
   }
 
+  function requestVerifyHostKey(targetHost: Host) {
+    void perform(async () => {
+      const info = await rpc<HostKeyInfo>('ProbeHostFingerprint', targetHost.address, targetHost.port);
+      setDialog({
+        title: `Trust host key for ${targetHost.name}?`,
+        message: `No credentials were sent.\n\nServer: ${targetHost.address}:${targetHost.port}\nKey type: ${info.keyType}\nFingerprint: ${info.fingerprint}\n\nConfirm to pin this key. Future connections will refuse any change to this fingerprint.`,
+        confirmLabel: 'Trust & pin fingerprint',
+        onConfirm: () => {
+          void perform(async () => {
+            await rpc<Host>('PinHostFingerprint', targetHost.id, info.fingerprint);
+            await loadHosts();
+          });
+        },
+      });
+    });
+  }
+
   function requestDeleteHost(targetHost: Host) {
     setDialog({
       title: 'Remove saved host',
@@ -346,12 +365,18 @@ function App() {
             >
               <div className="host-meta">
                 <b>{h.name}</b>
-                {count > 0 && (
-                  <span className="pill" title="Active sessions/connections">
-                    {c?.terminals ? `${c.terminals}T` : ''}
-                    {c?.tunnels ? ` ${c.tunnels}F` : ''}
-                    {!c?.terminals && !c?.tunnels ? '●' : ''}
+                {!h.fingerprint ? (
+                  <span className="pill warn" title="Host key not yet verified">
+                    Unverified
                   </span>
+                ) : (
+                  count > 0 && (
+                    <span className="pill" title="Active sessions/connections">
+                      {c?.terminals ? `${c.terminals}T` : ''}
+                      {c?.tunnels ? ` ${c.tunnels}F` : ''}
+                      {!c?.terminals && !c?.tunnels ? '●' : ''}
+                    </span>
+                  )
                 )}
               </div>
               <small>
@@ -432,6 +457,24 @@ function App() {
           </section>
         ) : (
           <>
+            {!pinned && (
+              <section className="warning" role="alert">
+                <div className="actions">
+                  <span>
+                    Host key not verified yet. Verify and pin this server&apos;s fingerprint before connecting (no password or key is sent during verification).
+                  </span>
+                  <button
+                    type="button"
+                    className="primary btn-compact"
+                    disabled={busy}
+                    onClick={() => requestVerifyHostKey(host)}
+                  >
+                    Verify host key
+                  </button>
+                </div>
+              </section>
+            )}
+
             <section className="connect">
               <label>
                 {host.auth === 'key' ? 'Key passphrase (optional)' : 'SSH password'}
@@ -573,7 +616,7 @@ function App() {
               const hObj = hosts.find((x) => x.id === hid);
               if (!hObj) return null;
               const hSecret = secrets[hid] ?? '';
-              const hReady = hObj.auth === 'key' || !!hSecret;
+              const hReady = !!hObj.fingerprint && (hObj.auth === 'key' || !!hSecret);
               const isSelected = hid === selected;
               return (
                 <React.Fragment key={hid}>
@@ -1073,13 +1116,12 @@ function App() {
             }}
           >
             <h2 id="host-modal-title">{draft.id ? 'Edit' : 'Add'} server</h2>
-            {(['name', 'address', 'user', 'fingerprint'] as const).map((k) => (
+            {(['name', 'address', 'user'] as const).map((k) => (
               <label key={k}>
-                {k === 'fingerprint' ? 'Verified SHA256 fingerprint' : k[0].toUpperCase() + k.slice(1)}
+                {k[0].toUpperCase() + k.slice(1)}
                 <input
                   required
                   value={draft[k]}
-                  placeholder={k === 'fingerprint' ? 'SHA256:…' : ''}
                   onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}
                 />
               </label>
@@ -1094,6 +1136,33 @@ function App() {
                 value={draft.port}
                 onChange={(e) => setDraft({ ...draft, port: Number(e.target.value) })}
               />
+            </label>
+            <label>
+              SHA256 fingerprint (optional)
+              <div className="input-with-btn">
+                <input
+                  value={draft.fingerprint}
+                  placeholder="Leave blank to verify on first connect"
+                  onChange={(e) => setDraft({ ...draft, fingerprint: e.target.value })}
+                />
+                <button
+                  type="button"
+                  className="btn-compact"
+                  disabled={busy || !draft.address.trim() || draft.port < 1 || draft.port > 65535}
+                  onClick={() => {
+                    setModalError('');
+                    setBusy(true);
+                    void rpc<HostKeyInfo>('ProbeHostFingerprint', draft.address, draft.port)
+                      .then((info) => {
+                        setDraft((prev) => (prev ? { ...prev, fingerprint: info.fingerprint } : prev));
+                      })
+                      .catch((err) => setModalError(String(err)))
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  Fetch
+                </button>
+              </div>
             </label>
             <label>
               Authentication
@@ -1116,7 +1185,7 @@ function App() {
               </label>
             )}
             <p className="muted">
-              Verify the SSH fingerprint independently before saving (e.g. <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>). Changing host identity closes active sessions and deletes any saved keyring credential.
+              Leave the fingerprint blank to save now and confirm it before your first connection (no credentials are sent during verification). For highest assurance, verify independently (e.g. <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>).
             </p>
             {modalError && (
               <p role="alert" className="error">

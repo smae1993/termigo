@@ -298,6 +298,34 @@ func TestHostKeyMismatchAndEncryptedKeyAuth(t *testing.T) {
 		t.Fatalf("expected host key mismatch error, got %v", err)
 	}
 
+	// Host saved without fingerprint must refuse sending credentials until explicitly probed & pinned.
+	unverified, err := svc.SaveHost(Host{
+		Name: "Unverified", Address: host, Port: port, User: "tester", Fingerprint: "", Auth: "password",
+	})
+	if err != nil {
+		t.Fatalf("saving host without fingerprint failed: %v", err)
+	}
+	if _, err := svc.run(unverified.ID, "pw-secret", "echo hi"); err == nil || !strings.Contains(err.Error(), "not verified") {
+		t.Fatalf("expected unverified host key refusal, got %v", err)
+	}
+	probed, err := svc.ProbeHostFingerprint(host, port)
+	if err != nil || probed.Fingerprint != srv.fingerprint || probed.KeyType != "ssh-ed25519" {
+		t.Fatalf("ProbeHostFingerprint mismatch: %+v %v", probed, err)
+	}
+	if _, err := svc.PinHostFingerprint(unverified.ID, "SHA256:bad"); err == nil {
+		t.Fatal("expected invalid pin fingerprint rejected")
+	}
+	pinned, err := svc.PinHostFingerprint(unverified.ID, probed.Fingerprint)
+	if err != nil || pinned.Fingerprint != srv.fingerprint {
+		t.Fatalf("PinHostFingerprint failed: %+v %v", pinned, err)
+	}
+	if out, err := svc.run(pinned.ID, "pw-secret", "verified"); err != nil || out != "ok:verified" {
+		t.Fatalf("post-pin run failed: %q %v", out, err)
+	}
+	if err := svc.DisconnectHost(pinned.ID, false); err != nil {
+		t.Fatal(err)
+	}
+
 	// Encrypted key succeeds with correct passphrase and reuses pooled connection.
 	keyHost := testHostFromServer(t, svc, srv, "key", keyFile)
 	if _, err := svc.run(keyHost.ID, "wrong-pass", "echo hi"); err == nil {
