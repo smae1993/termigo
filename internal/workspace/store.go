@@ -10,6 +10,7 @@ import (
  "os"
  "path/filepath"
  "strings"
+ "sync"
  _ "modernc.org/sqlite"
 )
 
@@ -22,7 +23,7 @@ type Host struct {
  Fingerprint string `json:"fingerprint"`
 }
 
-type Service struct { db *sql.DB }
+type Service struct { db *sql.DB; terminalsMu sync.Mutex; terminals map[string]*terminal; closing bool }
 
 func Open() (*Service,error) {
  dir, err := os.UserConfigDir(); if err != nil { return nil,err }
@@ -35,10 +36,10 @@ func openDB(path string) (*Service,error) {
  db,err:=sql.Open("sqlite",path); if err!=nil { return nil,err }
  db.SetMaxOpenConns(1)
  if _,err=db.Exec("CREATE TABLE IF NOT EXISTS hosts(id TEXT PRIMARY KEY, name TEXT NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL, username TEXT NOT NULL, fingerprint TEXT NOT NULL)");err!=nil { db.Close(); return nil,err }
- return &Service{db:db},nil
+ return &Service{db:db, terminals:make(map[string]*terminal)},nil
 }
 
-func (s *Service) Close() error { return s.db.Close() }
+func (s *Service) Close() error { s.terminalsMu.Lock(); s.closing=true; for id,t:=range s.terminals { t.close(); delete(s.terminals,id) }; s.terminalsMu.Unlock(); return s.db.Close() }
 
 func validateHost(h Host) error {
  if strings.TrimSpace(h.Name)=="" || strings.TrimSpace(h.Address)=="" || strings.TrimSpace(h.User)=="" || h.Port<1 || h.Port>65535 { return errors.New("name, address, username and valid port required") }
