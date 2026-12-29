@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import {rpc} from './rpc';
+import {StackDesigner} from './StackDesigner';
 type Spec={name:string;directory:string;files:string[]};
 type Doc={text:string;revision:string};
 const initial='services:\n  web:\n    image: nginx:alpine\n    ports:\n      - "8080:80"\n';
@@ -13,6 +14,7 @@ export function ComposePane({host,secret,ready,project}:{host:string;secret:stri
  <div className="transfer"><label>Project name<input disabled={busy} value={name} onChange={e=>setName(e.target.value)}/></label><label>Remote project directory<input disabled={busy} value={dir} placeholder="/opt/myapp" onChange={e=>setDir(e.target.value)}/></label><label className="wide">Absolute Compose file paths (one per line)<textarea disabled={busy} rows={3} value={paths} onChange={e=>setPaths(e.target.value)}/></label></div>
  <div className="actions">{['validate','services','pull','build','deploy','recreate','logs'].map(op=><button key={op} disabled={busy||!ready||!name||!dir||!paths} onClick={()=>operate(op)}>{op}</button>)}</div>
  <h3>Remote YAML / environment file editor</h3><div className="actions"><input disabled={busy} aria-label="Remote file path" value={file} onChange={e=>{setFile(e.target.value);setDoc(null)}}/><button disabled={busy||!ready||!file} onClick={()=>void act(async()=>setDoc(await rpc<Doc>('ReadRemoteFile',host,secret,file)))}>Read file</button><button disabled={busy||!ready||!file} onClick={()=>setDoc({text:initial,revision:''})}>New YAML</button></div>
+ <StackDesigner disabled={busy||!file} onGenerate={yaml=>{if(doc?.revision){setError('Choose a new file path before generating a new stack.');return}if(doc&&!window.confirm('Replace current unsaved YAML draft?'))return;setDoc({text:yaml,revision:''})}}/>
  {doc&&<div className="file-editor"><textarea disabled={busy} spellCheck={false} value={doc.text} onChange={e=>setDoc({...doc,text:e.target.value})}/><button disabled={busy||!ready} onClick={()=>{if(window.confirm('Save '+file+' on remote server?'))void act(async()=>{const revision=doc.revision?await rpc<string>('SaveRemoteFile',host,secret,file,doc.revision,doc.text):await rpc<string>('CreateComposeFile',host,secret,file,doc.text);setDoc({...doc,revision});setStatus('Saved. Validate before deploying.')})}}>Save file</button></div>}
  {busy&&<p role="status">Operation running. Long Docker operations may take up to 15 minutes; do not close this view.</p>}{error&&<p className="error">{error}</p>}{status&&<pre className="output">{status}</pre>}
  </section>

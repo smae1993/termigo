@@ -27,3 +27,5 @@ SSH supports password or local private key authentication (including passphrase-
 Docker workspace now includes bounded Compose validation, service discovery, pull/build/up/recreate and logs, an explicit-path remote YAML editor, container inspect/exec/pause/remove and image/network/volume management. Destructive operations require confirmation; no force removal, volume prune or compose down. Long commands are bounded but a disconnected SSH session does not guarantee that the server-side operation stopped.
 
 Termigo also includes a read-only Linux host overview, localhost-only SSH port forwarding and optional OS keyring credential storage. No plaintext credential database fallback is provided. If the keyring is unavailable, use session-only credentials.
+
+The visual stack builder generates new YAML drafts (not a round-trip editor for arbitrary existing YAML). Container logs offer optional three-second polling and filtering; resource lists are searchable. See [local agent handoff](docs/LOCAL_AGENT_HANDOFF.md) for validation and release work.
