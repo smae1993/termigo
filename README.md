@@ -21,3 +21,5 @@ Run the resulting binary appropriate to your OS. Native packaging and signing ar
 Docker commands run over authenticated SSH using the server's installed Docker CLI and Compose v2 plugin; the SSH account must already have the appropriate permissions. No automatic sudo, socket exposure or daemon modification. Docker access is effectively privileged on many installations.
 
 See [roadmap](docs/ROADMAP.md) and [security](SECURITY.md). MIT license.
+
+SSH supports password or local private key authentication (including passphrase-protected keys), multiple terminal tabs per selected host, and SFTP browsing, explicit-path uploads/downloads and bounded text editing. Transfers are synchronous with a timeout; no native file picker or progress/cancellation yet. Editing requires OpenSSH atomic rename and matching ownership; extended ACLs/xattrs are not preserved. Avoid editing sensitive files.

@@ -5,18 +5,18 @@ import '@xterm/xterm/css/xterm.css';
 import {rpc} from './rpc';
 
 type Result={data:string;closed:boolean;error:string};
-export function TerminalPane({host,password}:{host:string;password:string}){
+export function TerminalPane({host,password,ready,visible}:{host:string;password:string;ready:boolean;visible:boolean}){
  const mount=useRef<HTMLDivElement>(null);
  const [active,setActive]=useState(false),[status,setStatus]=useState('Disconnected');
  useEffect(()=>{
   if(!active||!mount.current)return;
   const term=new Terminal({cursorBlink:true,scrollback:3000,fontSize:13,theme:{background:'#10161d',foreground:'#e3e8ef'}});
-  const fit=new FitAddon();term.loadAddon(fit);term.open(mount.current);fit.fit();
+  const fit=new FitAddon();term.loadAddon(fit);term.open(mount.current);if(mount.current.clientWidth)fit.fit();
   let disposed=false,id='',timer:number|undefined,chain=Promise.resolve();
   const fail=(e:unknown)=>{if(!disposed){setStatus(String(e));setActive(false)}};
   const input=term.onData(data=>{if(id&&!disposed){chain=chain.then(async()=>{if(!disposed)await rpc('WriteTerminal',id,data)}).catch(fail)}});
   let resizeTimer:number|undefined;
-  const observer=new ResizeObserver(()=>{if(disposed)return;fit.fit();window.clearTimeout(resizeTimer);resizeTimer=window.setTimeout(()=>{if(id&&!disposed)rpc('ResizeTerminal',id,term.cols,term.rows).catch(fail)},120)});
+  const observer=new ResizeObserver(()=>{if(disposed||!mount.current?.clientWidth)return;fit.fit();window.clearTimeout(resizeTimer);resizeTimer=window.setTimeout(()=>{if(id&&!disposed)rpc('ResizeTerminal',id,term.cols,term.rows).catch(fail)},120)});
   observer.observe(mount.current);
   async function poll(){
    if(disposed||!id)return;
@@ -35,5 +35,5 @@ export function TerminalPane({host,password}:{host:string;password:string}){
   }).catch(fail);
   return ()=>{disposed=true;window.clearTimeout(timer);window.clearTimeout(resizeTimer);observer.disconnect();input.dispose();term.dispose();if(id)void rpc('CloseTerminal',id).catch(()=>{})};
  },[active,host,password]);
- return <section className="terminal-card"><div className="terminal-toolbar"><span>{status}</span><button disabled={active||!password} onClick={()=>setActive(true)}>Connect SSH</button><button disabled={!active} onClick={()=>{setActive(false);setStatus('Disconnected')}}>Disconnect</button></div><div className="terminal-screen" ref={mount}/>{!active&&<p className="muted">Enter a password above and connect to open a remote shell.</p>}</section>
+ return <section className="terminal-card"><div className="terminal-toolbar"><span>{status}</span><button disabled={active||!ready||!visible} onClick={()=>setActive(true)}>Connect SSH</button><button disabled={!active} onClick={()=>{setActive(false);setStatus('Disconnected')}}>Disconnect</button></div><div className="terminal-screen" ref={mount}/>{!active&&<p className="muted">Enter credentials above and connect to open a remote shell.</p>}</section>
 }
