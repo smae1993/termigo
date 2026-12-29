@@ -25,7 +25,7 @@ type Host struct {
  KeyPath string `json:"keyPath"`
 }
 
-type Service struct { db *sql.DB; terminalsMu sync.Mutex; terminals map[string]*terminal; closing bool }
+type Service struct { db *sql.DB; terminalsMu sync.Mutex; terminals map[string]*terminal; closing bool; tunnelsMu sync.Mutex; tunnels map[string]*tunnel; tunnelsClosing bool }
 
 func Open() (*Service,error) {
  dir, err := os.UserConfigDir(); if err != nil { return nil,err }
@@ -39,10 +39,10 @@ func openDB(path string) (*Service,error) {
  db.SetMaxOpenConns(1)
  if _,err=db.Exec("CREATE TABLE IF NOT EXISTS hosts(id TEXT PRIMARY KEY, name TEXT NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL, username TEXT NOT NULL, fingerprint TEXT NOT NULL)");err!=nil { db.Close(); return nil,err }
  if err:=migrateHosts(db);err!=nil{db.Close();return nil,err}
- return &Service{db:db, terminals:make(map[string]*terminal)},nil
+ return &Service{db:db, terminals:make(map[string]*terminal), tunnels:make(map[string]*tunnel)},nil
 }
 
-func (s *Service) Close() error { s.terminalsMu.Lock(); s.closing=true; for id,t:=range s.terminals { t.close(); delete(s.terminals,id) }; s.terminalsMu.Unlock(); return s.db.Close() }
+func (s *Service) Close() error { s.closeTunnels(); s.terminalsMu.Lock(); s.closing=true; for id,t:=range s.terminals { t.close(); delete(s.terminals,id) }; s.terminalsMu.Unlock(); return s.db.Close() }
 
 func migrateHosts(db *sql.DB)error{
  rows,err:=db.Query("PRAGMA table_info(hosts)");if err!=nil{return err}
@@ -70,6 +70,7 @@ func (s *Service) SaveHost(h Host) (Host,error) {
  if h.ID=="" { var b [16]byte; if _,err:=rand.Read(b[:]);err!=nil{return Host{},err};h.ID=hex.EncodeToString(b[:]) }
  if len(h.ID)!=32 {return Host{},errors.New("invalid host ID")}
  if _,err:=hex.DecodeString(h.ID);err!=nil{return Host{},errors.New("invalid host ID")}
+ if old,e:=s.host(h.ID);e==nil&&credentialKey(old)!=credentialKey(h){if err:=forgetCredential(old);err!=nil{return Host{},fmt.Errorf("remove old credential: %w",err)}}
  _,err:=s.db.Exec("INSERT INTO hosts(id,name,address,port,username,fingerprint,auth,key_path) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,address=excluded.address,port=excluded.port,username=excluded.username,fingerprint=excluded.fingerprint,auth=excluded.auth,key_path=excluded.key_path",h.ID,h.Name,h.Address,h.Port,h.User,h.Fingerprint,h.Auth,h.KeyPath)
  return h,err
 }
@@ -81,7 +82,7 @@ func (s *Service) Hosts() ([]Host,error) {
  for rows.Next(){var h Host;if err:=rows.Scan(&h.ID,&h.Name,&h.Address,&h.Port,&h.User,&h.Fingerprint,&h.Auth,&h.KeyPath);err!=nil{return nil,err};result=append(result,h)}
  return result,rows.Err()
 }
-func (s *Service) DeleteHost(id string) error { _,err:=s.db.Exec("DELETE FROM hosts WHERE id=?",id);return err }
+func (s *Service) DeleteHost(id string) error { h,err:=s.host(id);if err!=nil{return err};if err=forgetCredential(h);err!=nil{return err};s.stopHostTunnels(id);_,err=s.db.Exec("DELETE FROM hosts WHERE id=?",id);return err }
 func (s *Service) host(id string) (Host,error) {
  var h Host
  err:=s.db.QueryRow("SELECT id,name,address,port,username,fingerprint,auth,key_path FROM hosts WHERE id=?",id).Scan(&h.ID,&h.Name,&h.Address,&h.Port,&h.User,&h.Fingerprint,&h.Auth,&h.KeyPath)
